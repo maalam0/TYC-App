@@ -1,17 +1,22 @@
 # TYC App — Calendarização e Gestão de Projetos
 
 App interna para uma empresa de correção de cor (publicidade, cinema, séries):
-calendarização automática de trabalhos por prioridade, sincronização com o
-Google Calendar, e ficha de projeto com controlo de acesso por role.
+calendarização automática de trabalhos por prioridade, num calendário
+interno próprio, e ficha de projeto com controlo de acesso por role.
 
 Baseada na especificação em `ESPECIFICACAO.md`.
+
+**Fase 1 (atual):** calendário 100% interno, guardado na base de dados —
+sem qualquer ligação ao Google Calendar. O objetivo desta fase é testar a
+fundo o motor de agendamento e de realocação automática antes de qualquer
+integração externa. **Fase 2 (futura):** sincronização com o Google
+Calendar, só depois de a Fase 1 estar validada — ver secção "Fase 2" abaixo.
 
 ## Stack
 
 - **Next.js 16** (App Router, TypeScript, Server Actions) — frontend + backend.
 - **Supabase** (Postgres + Auth) — base de dados, autenticação, storage de anexos.
 - **Tailwind CSS v4** — UI.
-- **googleapis** — integração OAuth2 com o Google Calendar.
 - **Vitest** — testes unitários (motor de calendarização).
 
 ## Estrutura do código
@@ -23,14 +28,12 @@ src/
     actions/            Server Actions (projetos, conflitos, utilizadores, calendário, anexos)
                          + scheduling-service.ts, que liga o motor à base de dados
     visibility/         Filtro de visibilidade de campos por role (fields.ts)
-    google-calendar/    Cliente OAuth2 + sincronização de eventos
     auth/               requireRole/requireAdmin — autorização ao nível do backend
     supabase/           Clientes Supabase (browser, server, admin/service-role)
     types/domain.ts     Tipos partilhados (Project, Booking, Role, ...)
   app/
     (app)/              Área autenticada: calendário, projetos, conflitos, utilizadores
     login/               Login
-    api/google/          Fluxo OAuth2 do Google Calendar
   components/           UI (calendário, projetos, conflitos, admin)
 supabase/migrations/    Esquema SQL + RLS
 ```
@@ -41,7 +44,8 @@ supabase/migrations/    Esquema SQL + RLS
 
 1. Cria um projeto em [supabase.com](https://supabase.com).
 2. Em **SQL Editor**, corre por ordem os ficheiros em `supabase/migrations/`
-   (`0001_init.sql`, `0002_storage.sql`, `0003_dynamic_fields.sql`).
+   (`0001_init.sql`, `0002_storage.sql`, `0003_dynamic_fields.sql`,
+   `0004_remove_google_calendar.sql`).
 3. Copia `.env.example` para `.env.local` e preenche `NEXT_PUBLIC_SUPABASE_URL`,
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`
    (Project Settings → API).
@@ -64,21 +68,7 @@ criado manualmente:
 A partir daqui, todos os outros utilizadores podem ser criados a partir da
 página **Utilizadores** da app.
 
-### 3. (Opcional) Ligar o Google Calendar
-
-1. Google Cloud Console → cria um projeto → ativa a **Google Calendar API**.
-2. **APIs & Services → Credentials → Create Credentials → OAuth client ID**
-   (tipo "Web application"), com redirect URI igual a `GOOGLE_REDIRECT_URI`
-   (ex.: `http://localhost:3000/api/google/callback`).
-3. Preenche `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
-   em `.env.local`.
-4. Como admin, vai a **Utilizadores → Google Calendar → Ligar Google
-   Calendar**.
-
-Sem esta ligação a app funciona normalmente — a sincronização é best-effort
-e só regista um aviso nos logs se falhar (ver `src/lib/google-calendar/sync.ts`).
-
-### 4. Instalar e correr
+### 3. Instalar e correr
 
 ```bash
 npm install
@@ -106,8 +96,8 @@ O núcleo da app é `src/lib/scheduling/engine.ts` (funções puras, testadas em
   e tentar de novo, ou marcar como resolvido manualmente).
 
 A camada em `src/lib/actions/scheduling-service.ts` liga este motor à base
-de dados (lê reservas ativas, aplica o resultado, sincroniza com o Google
-Calendar).
+de dados (lê reservas ativas, aplica o resultado). Todas as reservas vivem
+só na tabela `bookings` — não há nenhuma ligação externa nesta fase.
 
 ## Controlo de acesso
 
@@ -146,6 +136,23 @@ Apagar um campo não apaga os valores já gravados nos projetos (ficam
 Não é preciso alterar código nem fazer deploy para adicionar um campo novo
 a um tipo de trabalho.
 
+## Fase 2 (futura): sincronização com o Google Calendar
+
+Por agora fora de âmbito, de propósito — ver secção 6 e 9 da especificação.
+Quando a Fase 1 estiver validada, a Fase 2 volta a acrescentar (sem alterar
+o motor de agendamento em si, que já é independente do calendário usado):
+
+- Tabelas `calendar_sync` (mapeamento Booking ↔ evento Google) e
+  `google_credentials` (ligação OAuth2 da empresa) — existiram numa versão
+  anterior desta app e foram removidas em `0004_remove_google_calendar.sql`;
+  a Fase 2 recria-as.
+- Fluxo OAuth2 (`/api/google/connect` e `/api/google/callback`) e um
+  cliente da Calendar API.
+- Uma chamada best-effort a criar/atualizar/apagar o evento Google
+  correspondente sempre que uma reserva é criada, realocada ou cancelada em
+  `src/lib/actions/scheduling-service.ts` — sem bloquear o motor de
+  agendamento se a chamada falhar ou a conta não estiver ligada.
+
 ## Decisões tomadas nos pontos em aberto (secção 9 da especificação)
 
 Estas ainda não foram confirmadas pelo cliente — ficam documentadas aqui
@@ -169,6 +176,6 @@ para serem revistas:
    restritas ao admin). Não há ainda notificação por email/push — pode ser
    adicionado depois (ex.: Supabase Edge Function + webhook, ou um cron a
    verificar `conflicts` em aberto).
-6. **Horário de cada bloco no Google Calendar**: manhã 09:00–13:00, tarde
-   14:00–18:00 (`BLOCK_TIMES` em `src/lib/google-calendar/sync.ts`) — sem
-   indicação em contrário na especificação.
+6. **Fase 1 vs. Fase 2**: seguido à risca — calendário 100% interno nesta
+   fase, sem qualquer ligação ao Google Calendar (ver secção "Fase 2"
+   acima).

@@ -2,8 +2,7 @@
 //
 // Funções puras (sem I/O): recebem o estado atual das reservas e devolvem
 // o que deveria mudar. A camada em `lib/actions` é responsável por ler o
-// estado da base de dados, chamar estas funções, e persistir o resultado
-// (e sincronizar com o Google Calendar).
+// estado da base de dados, chamar estas funções, e persistir o resultado.
 //
 // Pressuposto assumido (ver README, "Por decidir"): o estúdio é um recurso
 // único — só um trabalho pode ocupar um bloco de meio-dia de cada vez

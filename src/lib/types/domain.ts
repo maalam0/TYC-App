@@ -166,14 +166,6 @@ export interface Booking {
   updated_at: string;
 }
 
-export interface CalendarSync {
-  id: string;
-  booking_id: string;
-  google_event_id: string;
-  google_calendar_id: string;
-  last_synced_at: string;
-}
-
 export interface Conflict {
   id: string;
   project_id: string;

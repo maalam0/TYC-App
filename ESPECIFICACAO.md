@@ -7,7 +7,11 @@ Empresa de correção de cor (publicidade, cinema, séries), atualmente com 2 pe
 - Trabalhos de prioridade máxima (fixos) surgem a qualquer momento e obrigam a reorganizar o resto da agenda.
 - Trabalhos de prioridade média (flexíveis) têm de ser reencaixados manualmente sempre que isso acontece.
 
-**Objetivo da app:** automatizar a calendarização respeitando as regras de prioridade abaixo, sincronizar com o Google Calendar, e servir também como ficha/organizador de cada projeto (cliente, orçamento, anexos, notas), com controlo de quem vê o quê.
+**Objetivo da app:** automatizar a calendarização respeitando as regras de prioridade abaixo, e servir também como ficha/organizador de cada projeto (cliente, orçamento, anexos, notas), com controlo de quem vê o quê.
+
+**Fases de desenvolvimento:**
+- **Fase 1 (atual):** a app tem o seu **próprio calendário interno**, guardado na base de dados, com vista de calendário própria na interface. Não toca no Google Calendar real — isto permite testar os automatismos de agendamento e realocação sem risco para marcações reais já existentes no Google Calendar.
+- **Fase 2 (futura, opcional):** sincronização com o Google Calendar, só depois de validado o funcionamento do motor de agendamento em Fase 1.
 
 ## 2. Unidade de tempo
 
@@ -68,11 +72,17 @@ Empresa de correção de cor (publicidade, cinema, séries), atualmente com 2 pe
 **CalendarSync**
 - mapeamento entre Booking e evento no Google Calendar (event id), para permitir atualizar/apagar eventos quando um bloco é realocado
 
-## 6. Integração com Google Calendar
+## 6. Calendário (Fase 1: interno / Fase 2: Google Calendar)
 
+**Fase 1 — calendário interno:**
+- Os Bookings vivem só na base de dados da app.
+- Vista de calendário (semana/mês) construída na própria interface, com cores diferentes para prioridade máxima vs. média.
+- Todos os testes do motor de agendamento e realocação automática acontecem aqui, sem qualquer ligação externa.
+
+**Fase 2 — sincronização com Google Calendar (só depois de validada a Fase 1):**
 - Autenticação via OAuth2 (Google Calendar API), ligado à conta da empresa.
-- Cada Booking confirmado corresponde a um evento no Google Calendar (criado/atualizado/apagado automaticamente pelo motor de agendamento).
-- Sugestão: eventos de prioridade máxima e média podem ter cores diferentes no calendário para distinção visual rápida.
+- Cada Booking confirmado passaria a corresponder a um evento no Google Calendar (criado/atualizado/apagado automaticamente pelo motor de agendamento).
+- A entidade `CalendarSync` (mapeamento Booking ↔ evento Google) só é necessária nesta fase.
 
 ## 7. Páginas / funcionalidades da app (interface web, mobile-friendly)
 
@@ -95,3 +105,5 @@ Empresa de correção de cor (publicidade, cinema, séries), atualmente com 2 pe
 - Desenhar o algoritmo exato de escolha de blocos livres para trabalhos flexíveis (ex.: preencher o mais cedo possível dentro da janela, ou distribuir de forma equilibrada).
 - Definir regras de dias úteis (fins de semana/feriados contam como disponíveis?).
 - Fluxo exato de notificação quando há um conflito sem solução automática.
+- Confirmar que os campos por projeto e as permissões por role ficam configuráveis pela interface (não fixos no código), para facilitar alterações futuras.
+- A Fase 2 (Google Calendar) só deve ser iniciada depois de a Fase 1 (calendário interno + motor de agendamento) estar testada e validada.

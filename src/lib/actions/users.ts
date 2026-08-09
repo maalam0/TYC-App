@@ -62,20 +62,3 @@ export async function deleteUser(userId: string): Promise<ActionResult<null>> {
   revalidatePath("/admin/utilizadores");
   return { ok: true, data: null };
 }
-
-export async function isGoogleCalendarConnected(): Promise<boolean> {
-  await requireAdmin();
-  const admin = createSupabaseAdminClient();
-  const { count } = await admin
-    .from("google_credentials")
-    .select("id", { count: "exact", head: true });
-  return (count ?? 0) > 0;
-}
-
-export async function disconnectGoogleCalendar(): Promise<ActionResult<null>> {
-  await requireAdmin();
-  const admin = createSupabaseAdminClient();
-  await admin.from("google_credentials").delete().neq("id", "00000000-0000-0000-0000-000000000000");
-  revalidatePath("/admin/utilizadores");
-  return { ok: true, data: null };
-}

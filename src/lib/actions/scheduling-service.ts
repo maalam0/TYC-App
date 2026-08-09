@@ -10,7 +10,6 @@ import {
 } from "@/lib/scheduling/engine";
 import type { Block } from "@/lib/scheduling/blocks";
 import type { Project } from "@/lib/types/domain";
-import { syncBookingToGoogleCalendar, deleteBookingFromGoogleCalendar } from "@/lib/google-calendar/sync";
 
 interface BookingRow {
   id: string;
@@ -94,7 +93,7 @@ export async function scheduleFlexibleProject(
     strategy
   );
 
-  const createdBookingIds: string[] = [];
+  let createdBookingIds: string[] = [];
 
   if (result.blocks.length > 0) {
     const { data, error } = await admin
@@ -108,12 +107,9 @@ export async function scheduleFlexibleProject(
           status: "confirmado" as const,
         }))
       )
-      .select("id, project_id, date, period, kind, status");
+      .select("id");
     if (error) throw error;
-    for (const row of data as BookingRow[]) {
-      createdBookingIds.push(row.id);
-      await syncBookingToGoogleCalendar(admin, row);
-    }
+    createdBookingIds = (data as { id: string }[]).map((row) => row.id);
   }
 
   let conflictsCreated = 0;
@@ -162,8 +158,6 @@ export async function scheduleFixedProject(
     };
   }
 
-  const createdBookingIds: string[] = [];
-
   const { data: newRows, error: insertError } = await admin
     .from("bookings")
     .insert(
@@ -175,36 +169,27 @@ export async function scheduleFixedProject(
         status: "confirmado" as const,
       }))
     )
-    .select("id, project_id, date, period, kind, status");
+    .select("id");
   if (insertError) throw insertError;
-  for (const row of newRows as BookingRow[]) {
-    createdBookingIds.push(row.id);
-    await syncBookingToGoogleCalendar(admin, row);
-  }
+  const createdBookingIds = (newRows as { id: string }[]).map((row) => row.id);
 
   let conflictsCreated = 0;
 
   for (const outcome of placement.reallocations) {
     for (const move of outcome.moved) {
-      const { data: updated, error } = await admin
+      const { error } = await admin
         .from("bookings")
         .update({ date: move.to.date, period: move.to.period, status: "realocado" })
-        .eq("id", move.bookingId)
-        .select("id, project_id, date, period, kind, status")
-        .single();
+        .eq("id", move.bookingId);
       if (error) throw error;
-      await syncBookingToGoogleCalendar(admin, updated as BookingRow);
     }
 
     for (const unresolved of outcome.unresolved) {
-      const { data: updated, error } = await admin
+      const { error } = await admin
         .from("bookings")
         .update({ status: "em_conflito" })
-        .eq("id", unresolved.bookingId)
-        .select("id, project_id, date, period, kind, status")
-        .single();
+        .eq("id", unresolved.bookingId);
       if (error) throw error;
-      await deleteBookingFromGoogleCalendar(admin, updated as BookingRow);
     }
 
     if (outcome.unresolved.length > 0) {
@@ -230,23 +215,8 @@ export async function scheduleFixedProject(
   };
 }
 
-/**
- * Cancela todas as reservas ativas de um projeto (usado antes de reagendar
- * ou ao apagar o projeto) e remove os eventos correspondentes do Google
- * Calendar.
- */
+/** Cancela todas as reservas ativas de um projeto (usado antes de reagendar ou ao apagar o projeto). */
 export async function cancelProjectBookings(admin: SupabaseClient, projectId: string): Promise<void> {
-  const { data, error } = await admin
-    .from("bookings")
-    .select("id, project_id, date, period, kind, status")
-    .eq("project_id", projectId)
-    .in("status", ["confirmado", "realocado", "em_conflito"]);
-  if (error) throw error;
-
-  for (const row of (data as BookingRow[]) ?? []) {
-    await deleteBookingFromGoogleCalendar(admin, row);
-  }
-
   await admin
     .from("bookings")
     .update({ status: "cancelado" })
@@ -294,14 +264,11 @@ export async function retryProjectReallocation(
   for (let i = 0; i < result.blocks.length; i++) {
     const row = stuckRows[i];
     const block = result.blocks[i];
-    const { data: updated, error } = await admin
+    const { error } = await admin
       .from("bookings")
       .update({ date: block.date, period: block.period, status: "realocado" })
-      .eq("id", row.id)
-      .select("id, project_id, date, period, kind, status")
-      .single();
+      .eq("id", row.id);
     if (error) throw error;
-    await syncBookingToGoogleCalendar(admin, updated as BookingRow);
   }
 
   const stillStuck = stuckRows.length - result.blocks.length;
