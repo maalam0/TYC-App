@@ -28,21 +28,24 @@ export default async function ProjetosPage() {
         <Card className="p-8 text-center text-sm text-slate-500">Ainda não há projetos.</Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {projects.map((p) => (
-            <Link key={p.id} href={`/projetos/${p.id}`}>
-              <Card className="flex h-full flex-col gap-2 p-4 hover:border-slate-400">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-medium text-slate-900">{p.title}</h2>
-                  <StatusBadge status={p.status} />
-                </div>
-                {p.client && <p className="text-sm text-slate-500">{p.client}</p>}
-                <div className="mt-auto flex items-center justify-between pt-2">
-                  <span className="text-xs text-slate-500">{PROJECT_TYPE_LABELS[p.type]}</span>
-                  <PriorityBadge priority={p.priority} />
-                </div>
-              </Card>
-            </Link>
-          ))}
+          {projects.map((p) => {
+            const client = p.customFields.find((f) => f.key === "client")?.value;
+            return (
+              <Link key={p.id} href={`/projetos/${p.id}`}>
+                <Card className="flex h-full flex-col gap-2 p-4 hover:border-slate-400">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-medium text-slate-900">{p.title}</h2>
+                    <StatusBadge status={p.status} />
+                  </div>
+                  {typeof client === "string" && client && <p className="text-sm text-slate-500">{client}</p>}
+                  <div className="mt-auto flex items-center justify-between pt-2">
+                    <span className="text-xs text-slate-500">{PROJECT_TYPE_LABELS[p.type]}</span>
+                    <PriorityBadge priority={p.priority} />
+                  </div>
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

@@ -2,8 +2,8 @@
 
 import { getCurrentProfile, UnauthorizedError } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { hasFieldAccess } from "@/lib/visibility/fields";
-import type { Booking, Period, Priority, ProjectStatus, ProjectType } from "@/lib/types/domain";
+import { getVisibleCustomFieldValue } from "@/lib/visibility/fields";
+import type { Booking, FieldDefinition, Period, Priority, ProjectStatus, ProjectType, VisibleFieldsMap } from "@/lib/types/domain";
 
 export interface CalendarBooking {
   id: string;
@@ -23,8 +23,10 @@ export interface CalendarBooking {
 
 /**
  * Reservas ativas num intervalo de datas, para a Vista de calendário
- * (secção 7.2), já filtradas por role e com o campo `client` ocultado se
- * o admin não o tiver marcado como visível para essa role nesse projeto.
+ * (secção 7.2), já filtradas por role. O subtítulo "cliente" no chip usa o
+ * campo configurável de chave "client" (semeado por defeito, ver migração
+ * 0003) se ele ainda existir e a role tiver acesso — se o admin o apagar ou
+ * renomear, o chip simplesmente deixa de mostrar subtítulo.
  */
 export async function listBookingsInRange(startISO: string, endISO: string): Promise<CalendarBooking[]> {
   const profile = await getCurrentProfile();
@@ -45,7 +47,7 @@ export async function listBookingsInRange(startISO: string, endISO: string): Pro
   let query = admin
     .from("bookings")
     .select(
-      "id, date, period, status, kind, project:projects(id, title, client, type, priority, status, visible_fields)"
+      "id, date, period, status, kind, project:projects(id, title, type, priority, status, visible_fields, custom_fields)"
     )
     .gte("date", startISO)
     .lte("date", endISO)
@@ -54,8 +56,13 @@ export async function listBookingsInRange(startISO: string, endISO: string): Pro
 
   if (projectIds) query = query.in("project_id", projectIds);
 
-  const { data, error } = await query;
+  const [{ data, error }, { data: fieldDefs }] = await Promise.all([
+    query,
+    admin.from("field_definitions").select("*").eq("key", "client").maybeSingle(),
+  ]);
   if (error) throw error;
+
+  const clientFieldDef = fieldDefs as FieldDefinition | null;
 
   type Row = {
     id: string;
@@ -66,35 +73,34 @@ export async function listBookingsInRange(startISO: string, endISO: string): Pro
     project: {
       id: string;
       title: string;
-      client: string | null;
       type: ProjectType;
       priority: Priority;
       status: ProjectStatus;
-      visible_fields: Record<string, string[]>;
+      visible_fields: VisibleFieldsMap;
+      custom_fields: Record<string, string | number | boolean | null>;
     } | null;
   };
 
   return (data as unknown as Row[])
     .filter((row): row is Row & { project: NonNullable<Row["project"]> } => row.project !== null)
-    .map((row) => ({
-      id: row.id,
-      date: row.date,
-      period: row.period,
-      status: row.status,
-      kind: row.kind,
-      project: {
-        id: row.project.id,
-        title: row.project.title,
-        client: hasFieldAccess(
-          { visible_fields: row.project.visible_fields },
-          "client",
-          profile.role
-        )
-          ? row.project.client
-          : null,
-        type: row.project.type,
-        priority: row.project.priority,
-        status: row.project.status,
-      },
-    }));
+    .map((row) => {
+      const clientValue = clientFieldDef
+        ? getVisibleCustomFieldValue(row.project, clientFieldDef, profile.role)
+        : null;
+      return {
+        id: row.id,
+        date: row.date,
+        period: row.period,
+        status: row.status,
+        kind: row.kind,
+        project: {
+          id: row.project.id,
+          title: row.project.title,
+          client: typeof clientValue === "string" ? clientValue : null,
+          type: row.project.type,
+          priority: row.project.priority,
+          status: row.project.status,
+        },
+      };
+    });
 }

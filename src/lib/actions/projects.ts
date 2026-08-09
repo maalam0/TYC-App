@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 import { requireRole, getCurrentProfile, UnauthorizedError } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { applyFieldVisibility, type VisibleProject } from "@/lib/visibility/fields";
+import { applyFieldVisibility, getEditableCustomFields, type VisibleCustomField, type VisibleProject } from "@/lib/visibility/fields";
 import { PRIORITY_BY_TYPE } from "@/lib/types/domain";
-import type { Booking, Project } from "@/lib/types/domain";
-import { createProjectSchema, updateProjectDetailsSchema } from "@/lib/validation/project";
+import type { Booking, FieldDefinition, Project } from "@/lib/types/domain";
+import { coerceCustomFieldValues, createProjectSchema, updateProjectDetailsSchema } from "@/lib/validation/project";
 import {
   cancelProjectBookings,
   scheduleFixedProject,
@@ -18,6 +18,12 @@ export interface ActionResult<T> {
   ok: boolean;
   data?: T;
   error?: string;
+}
+
+async function fetchFieldDefinitions(admin: ReturnType<typeof createSupabaseAdminClient>): Promise<FieldDefinition[]> {
+  const { data, error } = await admin.from("field_definitions").select("*").order("sort_order");
+  if (error) throw error;
+  return data as FieldDefinition[];
 }
 
 export async function createProject(rawInput: unknown): Promise<ActionResult<{ id: string }>> {
@@ -32,17 +38,21 @@ export async function createProject(rawInput: unknown): Promise<ActionResult<{ i
   const id = randomUUID();
   const blocksNeeded = "blocks" in input ? input.blocks.length : input.blocks_needed;
 
+  const fieldDefinitions = await fetchFieldDefinitions(admin);
+  const { values: customFields, error: customFieldsError } = coerceCustomFieldValues(
+    fieldDefinitions,
+    input.custom_fields
+  );
+  if (customFieldsError) return { ok: false, error: customFieldsError };
+
   const basePayload = {
     id,
     title: input.title,
-    client: input.client ?? null,
     type: input.type,
     priority,
-    budget: input.budget ?? null,
-    private_notes: input.private_notes ?? null,
-    location: input.location ?? null,
     blocks_needed: blocksNeeded,
     visible_fields: input.visible_fields ?? {},
+    custom_fields: customFields,
     created_by: profile.id,
     window_start: "window_start" in input ? input.window_start : null,
     window_end: "window_end" in input ? input.window_end : null,
@@ -88,9 +98,21 @@ export async function updateProjectDetails(rawInput: unknown): Promise<ActionRes
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues.map((i) => i.message).join(" ") };
   }
-  const { id, ...patch } = parsed.data;
+  const { id, custom_fields, ...patch } = parsed.data;
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("projects").update(patch).eq("id", id);
+
+  const updatePayload: Record<string, unknown> = { ...patch };
+
+  if (custom_fields) {
+    const fieldDefinitions = await fetchFieldDefinitions(admin);
+    const { values: newValues, error: customFieldsError } = coerceCustomFieldValues(fieldDefinitions, custom_fields);
+    if (customFieldsError) return { ok: false, error: customFieldsError };
+
+    const { data: existing } = await admin.from("projects").select("custom_fields").eq("id", id).single();
+    updatePayload.custom_fields = { ...(existing?.custom_fields ?? {}), ...newValues };
+  }
+
+  const { error } = await admin.from("projects").update(updatePayload).eq("id", id);
   if (error) return { ok: false, error: error.message };
 
   revalidatePath("/calendario");
@@ -200,10 +222,10 @@ export async function listProjects(): Promise<VisibleProject[]> {
     query = query.in("id", ids);
   }
 
-  const { data, error } = await query;
+  const [{ data, error }, fieldDefinitions] = await Promise.all([query, fetchFieldDefinitions(admin)]);
   if (error) throw error;
 
-  return (data as Project[]).map((p) => applyFieldVisibility(p, profile.role));
+  return (data as Project[]).map((p) => applyFieldVisibility(p, profile.role, fieldDefinitions));
 }
 
 export interface ProjectDetail {
@@ -211,6 +233,8 @@ export interface ProjectDetail {
   bookings: Booking[];
   attachmentsVisible: boolean;
   collaboratorIds: string[];
+  /** Campos configuráveis que o utilizador atual pode editar (inclui os ainda por preencher). */
+  editableCustomFields: VisibleCustomField[];
 }
 
 export async function getProjectDetail(projectId: string): Promise<ProjectDetail | null> {
@@ -247,13 +271,16 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
     .select("user_id")
     .eq("project_id", projectId);
 
-  const visible = applyFieldVisibility(project as Project, profile.role);
+  const fieldDefinitions = await fetchFieldDefinitions(admin);
+  const visible = applyFieldVisibility(project as Project, profile.role, fieldDefinitions);
+  const editableCustomFields = getEditableCustomFields(project as Project, profile.role, fieldDefinitions);
 
   return {
     project: visible,
     bookings: (bookings as Booking[]) ?? [],
-    attachmentsVisible: !visible.hiddenFields.includes("attachments"),
+    attachmentsVisible: !visible.hiddenSystemFields.includes("attachments"),
     collaboratorIds: (collaborators ?? []).map((c) => c.user_id),
+    editableCustomFields,
   };
 }
 

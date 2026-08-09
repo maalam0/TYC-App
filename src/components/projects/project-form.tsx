@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { createProject } from "@/lib/actions/projects";
-import { PROJECT_TYPE_LABELS, PROJECT_TYPES, type ProjectType } from "@/lib/types/domain";
+import { PROJECT_TYPE_LABELS, PROJECT_TYPES, type FieldDefinition, type ProjectType } from "@/lib/types/domain";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -16,14 +16,58 @@ interface BlockRow {
   period: "manha" | "tarde";
 }
 
-export function ProjectForm() {
+function DynamicFieldInput({
+  def,
+  value,
+  onChange,
+}: {
+  def: FieldDefinition;
+  value: unknown;
+  onChange: (value: unknown) => void;
+}) {
+  switch (def.field_type) {
+    case "textarea":
+      return <Textarea rows={3} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
+    case "number":
+      return (
+        <Input
+          type="number"
+          step="0.01"
+          value={value === undefined ? "" : String(value)}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+    case "date":
+      return <Input type="date" value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
+    case "boolean":
+      return (
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+          Sim
+        </label>
+      );
+    case "select":
+      return (
+        <Select value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)}>
+          <option value="">—</option>
+          {def.options.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </Select>
+      );
+    case "text":
+    default:
+      return <Input value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
+  }
+}
+
+export function ProjectForm({ fieldDefinitions }: { fieldDefinitions: FieldDefinition[] }) {
   const router = useRouter();
   const [type, setType] = useState<ProjectType>("publicidade");
   const [title, setTitle] = useState("");
-  const [client, setClient] = useState("");
-  const [budget, setBudget] = useState("");
-  const [location, setLocation] = useState("");
-  const [notes, setNotes] = useState("");
+  const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
   const [windowStart, setWindowStart] = useState("");
   const [windowEnd, setWindowEnd] = useState("");
   const [blocksNeeded, setBlocksNeeded] = useState(10);
@@ -34,6 +78,14 @@ export function ProjectForm() {
 
   const isFixed = FIXED_TYPES.includes(type);
 
+  const applicableFields = useMemo(
+    () =>
+      [...fieldDefinitions]
+        .filter((def) => def.applicable_types.length === 0 || def.applicable_types.includes(type))
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [fieldDefinitions, type]
+  );
+
   function updateBlock(index: number, patch: Partial<BlockRow>) {
     setBlocks((prev) => prev.map((b, i) => (i === index ? { ...b, ...patch } : b)));
   }
@@ -43,14 +95,7 @@ export function ProjectForm() {
     setSubmitting(true);
     setError(null);
 
-    const common = {
-      title,
-      client: client || null,
-      type,
-      budget: budget ? Number(budget) : null,
-      private_notes: notes || null,
-      location: location || null,
-    };
+    const common = { title, type, custom_fields: customValues };
 
     const payload = isFixed
       ? { ...common, blocks: blocks.filter((b) => b.date) }
@@ -74,9 +119,6 @@ export function ProjectForm() {
           <Field label="Título">
             <Input required value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
-          <Field label="Cliente">
-            <Input value={client} onChange={(e) => setClient(e.target.value)} />
-          </Field>
           <Field label="Tipo de trabalho">
             <Select value={type} onChange={(e) => setType(e.target.value as ProjectType)}>
               {PROJECT_TYPES.map((t) => (
@@ -86,16 +128,16 @@ export function ProjectForm() {
               ))}
             </Select>
           </Field>
-          <Field label="Orçamento (€)" hint="Só visível ao admin por defeito.">
-            <Input type="number" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />
-          </Field>
-          <Field label="Localização">
-            <Input value={location} onChange={(e) => setLocation(e.target.value)} />
-          </Field>
+          {applicableFields.map((def) => (
+            <Field key={def.key} label={def.label}>
+              <DynamicFieldInput
+                def={def}
+                value={customValues[def.key]}
+                onChange={(v) => setCustomValues((prev) => ({ ...prev, [def.key]: v }))}
+              />
+            </Field>
+          ))}
         </div>
-        <Field label="Notas privadas" hint="Só visíveis ao admin por defeito.">
-          <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </Field>
       </Card>
 
       {isFixed ? (

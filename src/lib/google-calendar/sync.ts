@@ -28,18 +28,23 @@ interface BookingRow {
 
 interface ProjectRow {
   title: string;
-  client: string | null;
   type: ProjectType;
   priority: Priority;
-  location: string | null;
+  // Campos configuráveis (ver field-definitions.ts) — "client" e
+  // "location" existem por defeito (semeados na migração 0003), mas o
+  // admin pode renomear/apagar/adicionar outros sem que isto precise de
+  // mudar: só usamos estas duas chaves, best-effort, se existirem.
+  custom_fields: Record<string, string | number | boolean | null>;
 }
 
 function eventPayload(booking: BookingRow, project: ProjectRow) {
   const times = BLOCK_TIMES[booking.period];
+  const client = project.custom_fields.client;
+  const location = project.custom_fields.location;
   return {
-    summary: `${project.title}${project.client ? ` — ${project.client}` : ""}`,
+    summary: `${project.title}${typeof client === "string" && client ? ` — ${client}` : ""}`,
     description: `${PROJECT_TYPE_LABELS[project.type]} (${booking.period === "manha" ? "Manhã" : "Tarde"})`,
-    location: project.location ?? undefined,
+    location: typeof location === "string" && location ? location : undefined,
     start: { dateTime: `${booking.date}T${times.start}`, timeZone: "Europe/Lisbon" },
     end: { dateTime: `${booking.date}T${times.end}`, timeZone: "Europe/Lisbon" },
     colorId: COLOR_BY_PRIORITY[project.priority],
@@ -68,7 +73,7 @@ export async function syncBookingToGoogleCalendar(
 
     const { data: project, error: projectError } = await admin
       .from("projects")
-      .select("title, client, type, priority, location")
+      .select("title, type, priority, custom_fields")
       .eq("id", booking.project_id)
       .single();
     if (projectError || !project) return;

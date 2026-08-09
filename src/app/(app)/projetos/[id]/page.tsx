@@ -11,6 +11,19 @@ import { RescheduleForm } from "@/components/projects/reschedule-form";
 import { AttachmentsPanel } from "@/components/projects/attachments-panel";
 import { CollaboratorsEditor } from "@/components/projects/collaborators-editor";
 import { DeleteProjectButton } from "@/components/projects/delete-project-button";
+import type { VisibleCustomField } from "@/lib/visibility/fields";
+
+function formatFieldValue(field: VisibleCustomField): string {
+  if (field.value === null || field.value === undefined || field.value === "") return "—";
+  switch (field.field_type) {
+    case "number":
+      return Number(field.value).toLocaleString("pt-PT");
+    case "boolean":
+      return field.value ? "Sim" : "Não";
+    default:
+      return String(field.value);
+  }
+}
 
 export default async function ProjetoDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -42,29 +55,14 @@ export default async function ProjetoDetailPage({ params }: { params: Promise<{ 
       </div>
 
       <Card className="space-y-2 p-4 text-sm">
-        {project.client !== null && (
-          <p>
-            <span className="font-medium text-slate-700">Cliente:</span> {project.client}
+        {project.customFields.map((field) => (
+          <p key={field.key}>
+            <span className="font-medium text-slate-700">{field.label}:</span> {formatFieldValue(field)}
           </p>
-        )}
-        {project.location !== null && (
-          <p>
-            <span className="font-medium text-slate-700">Localização:</span> {project.location}
-          </p>
-        )}
-        {project.budget !== null && (
-          <p>
-            <span className="font-medium text-slate-700">Orçamento:</span> {project.budget.toLocaleString("pt-PT", { style: "currency", currency: "EUR" })}
-          </p>
-        )}
-        {project.window_start && project.window_end && (
+        ))}
+        {!project.hiddenSystemFields.includes("window") && project.window_start && project.window_end && (
           <p>
             <span className="font-medium text-slate-700">Janela:</span> {project.window_start} a {project.window_end}
-          </p>
-        )}
-        {project.private_notes !== null && project.private_notes !== "" && (
-          <p>
-            <span className="font-medium text-slate-700">Notas privadas:</span> {project.private_notes}
           </p>
         )}
         <p>
@@ -76,14 +74,9 @@ export default async function ProjetoDetailPage({ params }: { params: Promise<{ 
         <ProjectEditForm
           projectId={project.id}
           isAdmin={isAdmin}
-          initial={{
-            title: project.title,
-            client: project.client,
-            budget: project.budget,
-            private_notes: project.private_notes,
-            location: project.location,
-            visible_fields: project.visible_fields,
-          }}
+          title={project.title}
+          customFields={detail.editableCustomFields}
+          visibleFields={project.visible_fields}
         />
       )}
 

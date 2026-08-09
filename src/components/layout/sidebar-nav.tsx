@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { CalendarDays, FolderKanban, AlertTriangle, Users } from "lucide-react";
+import { CalendarDays, FolderKanban, AlertTriangle, Users, ListChecks } from "lucide-react";
 import type { Role } from "@/lib/types/domain";
 
 const LINKS: { href: string; label: string; icon: typeof CalendarDays; roles: Role[] }[] = [
@@ -11,6 +11,7 @@ const LINKS: { href: string; label: string; icon: typeof CalendarDays; roles: Ro
   { href: "/projetos", label: "Projetos", icon: FolderKanban, roles: ["admin", "equipa", "externo"] },
   { href: "/conflitos", label: "Conflitos", icon: AlertTriangle, roles: ["admin", "equipa"] },
   { href: "/admin/utilizadores", label: "Utilizadores", icon: Users, roles: ["admin"] },
+  { href: "/admin/campos", label: "Campos", icon: ListChecks, roles: ["admin"] },
 ];
 
 export function SidebarNav({ role }: { role: Role }) {

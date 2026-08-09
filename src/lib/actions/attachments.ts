@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { randomUUID } from "crypto";
 import { getCurrentProfile, requireRole, UnauthorizedError, ForbiddenError } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { hasFieldAccess } from "@/lib/visibility/fields";
+import { hasSystemFieldAccess } from "@/lib/visibility/fields";
 import type { ActionResult } from "@/lib/actions/projects";
 
 const BUCKET = "project-attachments";
@@ -25,7 +25,7 @@ async function assertAttachmentAccess(projectId: string) {
     .select("visible_fields")
     .eq("id", projectId)
     .single();
-  if (!project || !hasFieldAccess(project, "attachments", profile.role)) {
+  if (!project || !hasSystemFieldAccess(project, "attachments", profile.role)) {
     throw new ForbiddenError("Sem acesso aos anexos deste projeto.");
   }
   return { profile, admin };

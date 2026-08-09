@@ -41,7 +41,7 @@ supabase/migrations/    Esquema SQL + RLS
 
 1. Cria um projeto em [supabase.com](https://supabase.com).
 2. Em **SQL Editor**, corre por ordem os ficheiros em `supabase/migrations/`
-   (`0001_init.sql`, depois `0002_storage.sql`).
+   (`0001_init.sql`, `0002_storage.sql`, `0003_dynamic_fields.sql`).
 3. Copia `.env.example` para `.env.local` e preenche `NEXT_PUBLIC_SUPABASE_URL`,
    `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`
    (Project Settings → API).
@@ -122,6 +122,29 @@ Calendar).
 - **RLS** (`supabase/migrations/0001_init.sql`) é uma segunda camada de
   defesa ao nível da base de dados, para o caso de dados serem lidos
   diretamente com a sessão do utilizador (ex.: Supabase Realtime).
+
+## Campos configuráveis (sem código)
+
+Os campos de um trabalho (cliente, orçamento, notas, e qualquer outro que
+venhas a precisar) não estão fixos no código — são geridos em **Campos**
+(`/admin/campos`, só admin):
+
+- Cria, edita, apaga e reordena campos: nome, tipo (texto curto, número,
+  texto longo, data, lista de opções, sim/não), a que tipos de trabalho se
+  aplicam (ou todos), e que roles os veem por defeito.
+- A visibilidade por defeito de cada campo pode depois ser ajustada por
+  projeto individual, na ficha desse projeto — tal como já acontecia antes.
+- Os valores ficam em `projects.custom_fields` (JSON); as definições em
+  `public.field_definitions` (migração `0003_dynamic_fields.sql`).
+- Os campos "de sistema" (janela de tempo, datas/blocos fixos, anexos)
+  continuam ligados ao motor de calendarização e não são geríveis aqui —
+  só a sua *visibilidade* por role é configurável, do mesmo modo.
+
+Apagar um campo não apaga os valores já gravados nos projetos (ficam
+"órfãos", sem efeito) — só deixa de aparecer nos formulários.
+
+Não é preciso alterar código nem fazer deploy para adicionar um campo novo
+a um tipo de trabalho.
 
 ## Decisões tomadas nos pontos em aberto (secção 9 da especificação)
 

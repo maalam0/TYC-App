@@ -68,33 +68,67 @@ export type BookingStatus =
   | "em_conflito"
   | "cancelado";
 
-// Campos de Project que podem ter visibilidade configurada por role.
-export const CONFIGURABLE_FIELDS = [
-  "client",
-  "budget",
-  "private_notes",
-  "location",
-  "attachments",
-  "window",
-  "fixed_blocks",
-] as const;
+// Campos "de sistema" — não são dados soltos como os campos configuráveis
+// (ver field-definitions.ts), estão estruturalmente ligados ao motor de
+// calendarização ou a outra tabela, por isso o seu significado fica no
+// código. A sua *visibilidade* continua configurável por projeto, tal como
+// a dos campos dinâmicos, através do mesmo `visible_fields`.
+export const SYSTEM_FIELDS = ["window", "fixed_blocks", "attachments"] as const;
 
-export type ConfigurableField = (typeof CONFIGURABLE_FIELDS)[number];
+export type SystemField = (typeof SYSTEM_FIELDS)[number];
 
-// Visibilidade por defeito quando o projeto não define `visible_fields`
-// explicitamente para um campo. O admin vê sempre tudo, independentemente
-// destas regras (aplicado no `lib/visibility/fields.ts`).
-export const DEFAULT_FIELD_VISIBILITY: Record<ConfigurableField, Role[]> = {
-  client: ["admin", "equipa"],
-  budget: ["admin"],
-  private_notes: ["admin"],
-  location: ["admin", "equipa", "externo"],
-  attachments: ["admin", "equipa"],
-  window: ["admin", "equipa"],
-  fixed_blocks: ["admin", "equipa", "externo"],
+export const SYSTEM_FIELD_LABELS: Record<SystemField, string> = {
+  window: "Janela de tempo",
+  fixed_blocks: "Datas/blocos",
+  attachments: "Anexos",
 };
 
-export type VisibleFieldsMap = Partial<Record<ConfigurableField, Role[]>>;
+export const DEFAULT_SYSTEM_FIELD_VISIBILITY: Record<SystemField, Role[]> = {
+  window: ["admin", "equipa"],
+  fixed_blocks: ["admin", "equipa", "externo"],
+  attachments: ["admin", "equipa"],
+};
+
+// Mapa {chave do campo: roles que o veem} — as chaves são `SystemField` ou a
+// `key` de uma linha em `field_definitions` (campos configuráveis, geridos
+// pelo admin em /admin/campos, sem alterações de código). O admin vê sempre
+// tudo, independentemente deste mapa (aplicado em `lib/visibility/fields.ts`).
+export type VisibleFieldsMap = Record<string, Role[]>;
+
+export type FieldType = "text" | "number" | "textarea" | "date" | "select" | "boolean";
+
+export const FIELD_TYPES: FieldType[] = ["text", "number", "textarea", "date", "select", "boolean"];
+
+export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
+  text: "Texto curto",
+  number: "Número",
+  textarea: "Texto longo",
+  date: "Data",
+  select: "Lista de opções",
+  boolean: "Sim/Não",
+};
+
+/**
+ * Definição de um campo configurável de projeto — gerida pelo admin em
+ * /admin/campos, sem precisar de alterar código. O valor de cada campo,
+ * por projeto, vive em `Project.custom_fields[key]`.
+ */
+export interface FieldDefinition {
+  id: string;
+  key: string;
+  label: string;
+  field_type: FieldType;
+  /** Só relevante quando field_type === "select". */
+  options: string[];
+  /** Tipos de projeto onde este campo aparece; array vazio = todos os tipos. */
+  applicable_types: ProjectType[];
+  default_visible_roles: Role[];
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CustomFieldValue = string | number | boolean | null;
 
 export interface Profile {
   id: string;
@@ -107,16 +141,14 @@ export interface Profile {
 export interface Project {
   id: string;
   title: string;
-  client: string | null;
   type: ProjectType;
   priority: Priority;
   status: ProjectStatus;
-  budget: number | null;
-  private_notes: string | null;
   window_start: string | null;
   window_end: string | null;
   blocks_needed: number;
-  location: string | null;
+  /** Valores dos campos configuráveis deste projeto, indexados por `FieldDefinition.key`. */
+  custom_fields: Record<string, CustomFieldValue>;
   visible_fields: VisibleFieldsMap;
   created_by: string | null;
   created_at: string;
