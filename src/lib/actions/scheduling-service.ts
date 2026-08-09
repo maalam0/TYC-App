@@ -158,21 +158,10 @@ export async function scheduleFixedProject(
     };
   }
 
-  const { data: newRows, error: insertError } = await admin
-    .from("bookings")
-    .insert(
-      blocks.map((b) => ({
-        project_id: projectId,
-        date: b.date,
-        period: b.period,
-        kind: "fixo" as const,
-        status: "confirmado" as const,
-      }))
-    )
-    .select("id");
-  if (insertError) throw insertError;
-  const createdBookingIds = (newRows as { id: string }[]).map((row) => row.id);
-
+  // As reservas médias colidentes têm de ser libertadas/realocadas ANTES de
+  // inserir as novas reservas fixas: ambas ocupariam temporariamente o mesmo
+  // (date, period) e violariam o índice único que impõe capacidade = 1
+  // (bookings_block_capacity_idx, ver 0001_init.sql).
   let conflictsCreated = 0;
 
   for (const outcome of placement.reallocations) {
@@ -204,6 +193,21 @@ export async function scheduleFixedProject(
       await admin.from("projects").update({ status: "agendado" }).eq("id", outcome.projectId);
     }
   }
+
+  const { data: newRows, error: insertError } = await admin
+    .from("bookings")
+    .insert(
+      blocks.map((b) => ({
+        project_id: projectId,
+        date: b.date,
+        period: b.period,
+        kind: "fixo" as const,
+        status: "confirmado" as const,
+      }))
+    )
+    .select("id");
+  if (insertError) throw insertError;
+  const createdBookingIds = (newRows as { id: string }[]).map((row) => row.id);
 
   await admin.from("projects").update({ status: "agendado" }).eq("id", projectId);
 
@@ -251,8 +255,12 @@ export async function retryProjectReallocation(
     return { status: "agendado", createdBookingIds: [], conflictsCreated: 0 };
   }
 
-  const otherActive = await fetchActiveBookings(admin, projectId);
-  const occupied = occupiedBlockSet(otherActive);
+  // Não excluir o próprio projeto aqui: as suas reservas confirmadas/realocadas
+  // (para além das que estão em conflito, já filtradas por occupiedBlockSet)
+  // também contam como ocupadas, para não escolher um bloco que o mesmo
+  // projeto já usa noutra reserva.
+  const allActive = await fetchActiveBookings(admin);
+  const occupied = occupiedBlockSet(allActive);
   const result = allocateFreeBlocks(
     project.window_start,
     project.window_end,
