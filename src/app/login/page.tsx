@@ -20,18 +20,26 @@ function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-    setLoading(false);
-    if (error) {
-      setError("Email ou password incorretos.");
-      return;
+      if (error) {
+        setError("Email ou password incorretos.");
+        return;
+      }
+
+      const next = searchParams.get("next") ?? "/calendario";
+      router.push(next);
+      router.refresh();
+    } catch {
+      // Erro de rede/configuração (ex.: env vars em falta no browser) — sem
+      // isto o botão ficava preso em "A entrar..." para sempre e sem
+      // qualquer mensagem, ver PR #2.
+      setError("Não foi possível ligar. Tenta novamente dentro de instantes.");
+    } finally {
+      setLoading(false);
     }
-
-    const next = searchParams.get("next") ?? "/calendario";
-    router.push(next);
-    router.refresh();
   }
 
   return (
