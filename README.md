@@ -78,6 +78,42 @@ npm run lint
 npm run build
 ```
 
+## Deploy (Vercel)
+
+A app precisa de exatamente estas três env vars definidas no Vercel
+(**Project → Settings → Environment Variables**), com os nomes exatos
+(maiúsculas/minúsculas incluídas, sem espaços a mais):
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+Erro comum: **"Variável de ambiente em falta: NEXT_PUBLIC_SUPABASE_URL"** na
+página de login em produção, mesmo depois de as variáveis estarem
+adicionadas no Vercel. Checklist, por ordem de probabilidade:
+
+1. **Scope errado.** Ao adicionar a variável, o Vercel pergunta para que
+   ambientes se aplica (Production / Preview / Development). Se a caixa
+   "Production" não estiver marcada, a variável não chega ao build/runtime
+   de produção. Confirma em Settings → Environment Variables que cada uma
+   das três tem o badge **Production**.
+2. **Falta redeploy.** Adicionar ou editar uma env var no dashboard **não**
+   dispara automaticamente um novo deploy — os deploys já existentes
+   continuam a correr com o ambiente antigo. Depois de guardar as
+   variáveis, vai a **Deployments**, abre o deployment de produção mais
+   recente e usa **Redeploy** (sem "Use existing Build Cache", para
+   garantir que o valor é lido de novo).
+3. **Nome com erro de escrita.** Confirma carácter a carácter contra a
+   lista acima — `NEXT_PUBLIC_` tem de estar completo e em maiúsculas, e
+   não pode haver espaços à volta do nome ou do valor.
+4. **Acesso dinâmico a `process.env` no código do browser.** O Next.js só
+   consegue substituir `NEXT_PUBLIC_*` no bundle do browser quando o
+   código escreve `process.env.NOME_LITERAL` — um acesso dinâmico como
+   `process.env[nome]` não é substituído e fica sempre `undefined` no
+   cliente, mesmo com a variável corretamente definida no Vercel. Isto já
+   está corrigido em `src/lib/env.ts`, mas é a primeira coisa a verificar
+   se o erro voltar a aparecer só no browser (e não em código de servidor).
+
 ## O motor de calendarização
 
 O núcleo da app é `src/lib/scheduling/engine.ts` (funções puras, testadas em
