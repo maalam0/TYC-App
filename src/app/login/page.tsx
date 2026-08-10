@@ -20,18 +20,25 @@ function LoginForm() {
     setLoading(true);
     setError(null);
 
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-    setLoading(false);
-    if (error) {
-      setError("Email ou password incorretos.");
-      return;
+      if (error) {
+        setError(error.message);
+        return;
+      }
+
+      const next = searchParams.get("next") ?? "/calendario";
+      router.push(next);
+      router.refresh();
+    } catch (err) {
+      // Falha inesperada (ex.: rede, CORS, configuração) — sem isto o botão
+      // ficava preso em "A entrar..." para sempre, sem qualquer pista.
+      setError(err instanceof Error ? err.message : "Erro inesperado ao entrar.");
+    } finally {
+      setLoading(false);
     }
-
-    const next = searchParams.get("next") ?? "/calendario";
-    router.push(next);
-    router.refresh();
   }
 
   return (
