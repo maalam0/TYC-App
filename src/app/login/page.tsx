@@ -25,18 +25,17 @@ function LoginForm() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
 
       if (error) {
-        setError("Email ou password incorretos.");
+        setError(error.message);
         return;
       }
 
       const next = searchParams.get("next") ?? "/calendario";
       router.push(next);
       router.refresh();
-    } catch {
-      // Erro de rede/configuração (ex.: env vars em falta no browser) — sem
-      // isto o botão ficava preso em "A entrar..." para sempre e sem
-      // qualquer mensagem, ver PR #2.
-      setError("Não foi possível ligar. Tenta novamente dentro de instantes.");
+    } catch (err) {
+      // Falha inesperada (ex.: rede, CORS, configuração) — sem isto o botão
+      // ficava preso em "A entrar..." para sempre, sem qualquer pista.
+      setError(err instanceof Error ? err.message : "Erro inesperado ao entrar.");
     } finally {
       setLoading(false);
     }
